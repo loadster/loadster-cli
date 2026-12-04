@@ -1,48 +1,51 @@
-module.exports = ({ api, config }) => {
+const { CliError, EXIT } = require('../utils/control');
+const { findProject } = require('../utils/session');
+
+module.exports = ({ config, out }) => {
   return {
-    async list () {
-      const projects = await api.listProjects();
+    async list (projects) {
+      out.result(projects || [], print => {
+        if (projects?.length) {
+          print();
 
-      if (projects?.length) {
-        console.log(``);
+          projects.forEach(project => {
+            print(`${project.name} <${project.id}>`);
 
-        projects.forEach(project => {
-          console.log(`${project.name} <${project.id}>`);
+            if (project.scripts?.length) {
+              print(`  Scripts:`);
+              project.scripts.forEach(script => {
+                print(`    - ${script.name} <${script.id}>`);
+              });
+            }
 
-          if (project.scripts?.length) {
-            console.log(`  Scripts:`);
-            project.scripts.forEach(script => {
-              console.log(`    - ${script.name} <${script.id}>`);
-            });
-          }
+            if (project.scenarios?.length) {
+              print(`  Scenarios:`);
+              project.scenarios.forEach(scenario => {
+                print(`    - ${scenario.name} <${scenario.id}> <${scenario.shortcut}>`);
+              });
+            }
 
-          if (project.scenarios?.length) {
-            console.log(`  Scenarios:`);
-            project.scenarios.forEach(scenario => {
-              console.log(`    - ${scenario.name} <${scenario.id}> <${scenario.shortcut}>`);
-            });
-          }
-
-          console.log(``);
-        });
-      } else {
-        console.log(`No projects found!`);
-      }
+            print();
+          });
+        } else {
+          print(`No projects found!`);
+        }
+      });
     },
-    async use (args) {
-      const idOrName = args[0];
-      const projects = await api.listProjects();
-      const project = projects.find(p => p.id === idOrName || p.name === idOrName);
-
-      if (project) {
-        console.log(`Using ${project.name} <${project.id}>`);
-
-        config.setProjectId(project.id);
-      } else if (idOrName) {
-        console.error(`Project not found: ${idOrName}`);
-      } else {
-        console.error(`Project not specified!`);
+    async use (projects, idOrName) {
+      if (!idOrName) {
+        throw new CliError('Project not specified! Use a project ID or name.', EXIT.ERROR);
       }
+
+      const project = findProject(projects, idOrName);
+
+      if (!project) {
+        throw new CliError(`Project not found: ${idOrName}`, EXIT.ERROR);
+      }
+
+      config.setProjectId(project.id);
+
+      out.result({ id: project.id, name: project.name }, print => print(`Using ${project.name} <${project.id}>`));
     }
   };
 };

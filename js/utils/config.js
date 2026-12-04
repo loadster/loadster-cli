@@ -1,43 +1,57 @@
 const path = require('path');
+const process = require('process');
 const ospath = require('ospath');
 
 const AUTH_TOKEN = 'loadster.api.token';
 const PROJECT_ID = 'loadster.project.id';
-const TEAM_ID = 'loadster.team.id';
+const LEGACY_TEAM_ID = 'loadster.team.id';
 
-if (typeof localStorage === 'undefined' || localStorage === null) {
-  const LocalStorage = require('node-localstorage').LocalStorage;
-  const localStoragePath = path.join(ospath.data(), 'Loadster', 'loadster-cli');
+let storage = null;
 
-  localStorage = new LocalStorage(localStoragePath);
+function getStorage () {
+  if (!storage) {
+    const LocalStorage = require('node-localstorage').LocalStorage;
+
+    storage = new LocalStorage(path.join(ospath.data(), 'Loadster', 'loadster-cli'));
+  }
+
+  return storage;
+}
+
+function fromEnvironment (name) {
+  const value = process.env[name];
+
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
 module.exports = {
+  /** The token to authenticate with: LOADSTER_TOKEN if it's set, otherwise the one saved by login. */
   getAuthToken () {
-    return localStorage.getItem(AUTH_TOKEN);
+    return fromEnvironment('LOADSTER_TOKEN') || getStorage().getItem(AUTH_TOKEN);
+  },
+  isAuthTokenFromEnvironment () {
+    return !!fromEnvironment('LOADSTER_TOKEN');
   },
   setAuthToken (token) {
-    localStorage.setItem(AUTH_TOKEN, token);
+    getStorage().setItem(AUTH_TOKEN, token);
+    getStorage().removeItem(LEGACY_TEAM_ID);
   },
   removeAuthToken () {
-    localStorage.removeItem(AUTH_TOKEN);
+    getStorage().removeItem(AUTH_TOKEN);
+    getStorage().removeItem(LEGACY_TEAM_ID);
   },
-  getTeamId () {
-    return localStorage.getItem(TEAM_ID);
-  },
-  setTeamId (teamId) {
-    localStorage.setItem(TEAM_ID, teamId);
-  },
+  /** The project saved by 'projects use'. */
   getProjectId () {
-    return localStorage.getItem(PROJECT_ID);
+    return getStorage().getItem(PROJECT_ID);
   },
   setProjectId (projectId) {
-    localStorage.setItem(PROJECT_ID, projectId);
+    getStorage().setItem(PROJECT_ID, projectId);
+  },
+  /** LOADSTER_PROJECT, an ID or name that overrides the saved project. */
+  getProjectFromEnvironment () {
+    return fromEnvironment('LOADSTER_PROJECT');
   },
   getApiBaseUrl () {
-    return process.env['LOADSTER_API_URL'] || 'https://api.loadster.com';
-  },
-  getPusherKey () {
-    return '90d3c779a92f12206ce8';
+    return (fromEnvironment('LOADSTER_API_URL') || 'https://api.loadster.com').replace(/\/+$/, '');
   }
 };

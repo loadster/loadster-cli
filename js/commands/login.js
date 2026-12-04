@@ -1,47 +1,50 @@
-const prompt = require('prompt');
+const { CliError, EXIT } = require('../utils/control');
+const { TOKEN_HELP } = require('../utils/session');
+const input = require('../utils/input');
 
-prompt.message = '';
-prompt.colors = false;
+/**
+ * Logs in with a personal access token, from a hidden prompt or from stdin with --token-stdin.
+ * The token is checked against the API before it's saved.
+ */
+module.exports = ({ api, config, out, readHiddenInput = input.readHiddenInput, readStdin = input.readStdin, isTTY = () => !!process.stdin.isTTY }) => {
+  return async function login (options = {}) {
+    let token;
 
-const promptSchema = {
-  properties: {
-    username: {
-      description: 'Loadster Username',
-      required: true
-    },
-    password: {
-      description: 'Loadster Password',
-      required: true,
-      hidden: true,
-      replace: '*'
+    if (options['token-stdin']) {
+      token = (await readStdin()).trim();
+    } else if (isTTY()) {
+      out.warn('Paste a personal access token from https://loadster.com/dashboard/agents');
+      token = (await readHiddenInput('Personal access token: ')).trim();
+    } else {
+      throw new CliError(`There's no terminal to prompt for a token. Pipe one in with 'loadster login --token-stdin', or set LOADSTER_TOKEN instead of logging in.`, EXIT.ERROR);
     }
-  }
-};
 
-module.exports = ({ api, config }) => {
-  return async function login () {
-    prompt.start();
+    if (!token) {
+      throw new CliError(`No token was given. ${TOKEN_HELP}`, EXIT.ERROR);
+    }
 
-    const { username, password } = await new Promise((resolve, reject) => {
-      prompt.get(promptSchema, (err, result) => {
-        if (err) {
-          reject('');
-        } else {
-          resolve(result);
-        }
-      });
-    });
+    let projects;
 
     try {
-      const loginResult = await api.login(username, password);
-
-      config.setAuthToken(loginResult.token);
-      config.setTeamId((await api.getTeam()).id);
-
-      console.log(`Logged in as ${loginResult.profile.email}`);
+      projects = await api.listProjects({ token });
     } catch (err) {
-      console.error(err);
-      throw new Error('Login failed! Please try again.');
+      if (err.status === 401 || err.status === 403) {
+        throw new CliError(`That token wasn't accepted (HTTP ${err.status}). Check that you copied the whole personal access token and that it hasn't expired or been revoked.`, EXIT.ERROR);
+      }
+
+      throw err;
     }
+
+    config.setAuthToken(token);
+
+    const count = (projects || []).length;
+
+    if (config.isAuthTokenFromEnvironment()) {
+      out.warn('Note: LOADSTER_TOKEN is set, so it is used instead of the token you just saved until you unset it.');
+    }
+
+    out.result({ loggedIn: true, projects: count }, print => {
+      print(`Logged in. Your token can access ${count} project${count === 1 ? '' : 's'}.`);
+    });
   };
 };

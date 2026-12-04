@@ -2,139 +2,167 @@
 
 const process = require('process');
 const args = require('command-line-args');
+const colors = require('colors/safe');
 const config = require('./utils/config');
-const control = require('./utils/control');
-const api = require('./utils/api')();
-const events = require('./utils/events')({ config });
-
-const login = require('./commands/login')({ api, config });
-const logout = require('./commands/logout')({ config });
-const script = require('./commands/script')({ api, events, config, control });
-const test = require('./commands/test')({ api, config });
-const projects = require('./commands/projects')({ api, config });
+const { createOutput } = require('./utils/output');
+const { EXIT, exitCodeFor, messageFor } = require('./utils/control');
+const { checkSession, resolveProject } = require('./utils/session');
+const api = require('./utils/api')({ config });
 const usage = require('./commands/usage')();
-const version = require('./commands/version');
-const { die } = require('./utils/control');
 
 const MAIN_OPTIONS = [
-  {
-    name: 'command',
-    defaultOption: true
-  },
-  {
-    name: 'version',
-    alias: 'v',
-    type: Boolean
-  },
-  {
-    name: 'help',
-    alias: 'h',
-    type: Boolean
-  }
+  { name: 'command', defaultOption: true },
+  { name: 'version', alias: 'v', type: Boolean },
+  { name: 'help', alias: 'h', type: Boolean }
+];
+
+const COMMON_OPTIONS = [
+  { name: 'json', type: Boolean },
+  { name: 'help', alias: 'h', type: Boolean }
+];
+
+const LOGIN_OPTIONS = [
+  ...COMMON_OPTIONS,
+  { name: 'token-stdin', type: Boolean }
 ];
 
 const START_OPTIONS = [
-  {name: 'trigger', type: String, defaultOption: true},
-  {name: 'script', type: String},
-  {name: 'type', type: String},
-  {name: 'bots', type: Number},
-  {name: 'location', type: String},
-  {name: 'ramp-up-minutes', type: Number},
-  {name: 'ramp-up-pattern', type: String},
-  {name: 'peak-minutes', type: Number},
-  {name: 'ramp-down-minutes', type: Number},
-  {name: 'ramp-down-pattern', type: String},
-  {name: 'label', type: String},
-  {name: 'json', type: Boolean},
-  {name: 'help', alias: 'h', type: Boolean}
+  ...COMMON_OPTIONS,
+  { name: 'trigger', type: String, defaultOption: true },
+  { name: 'script', type: String },
+  { name: 'type', type: String },
+  { name: 'bots', type: Number },
+  { name: 'location', type: String },
+  { name: 'ramp-up-minutes', type: Number },
+  { name: 'ramp-up-pattern', type: String },
+  { name: 'peak-minutes', type: Number },
+  { name: 'ramp-down-minutes', type: Number },
+  { name: 'ramp-down-pattern', type: String },
+  { name: 'label', type: String },
+  { name: 'project', type: String }
 ];
 
 const RUN_OPTIONS = [
   ...START_OPTIONS,
-  {name: 'assert', type: String, multiple: true}
+  { name: 'assert', type: String, multiple: true }
 ];
 
 const PLAY_OPTIONS = [
+  ...COMMON_OPTIONS,
   { name: 'id', type: String, defaultOption: true },
   { name: 'file', type: String, alias: 'f' },
-  { name: 'type', type: String, alias: 't' }
+  { name: 'type', type: String, alias: 't' },
+  { name: 'project', type: String }
 ];
 
-async function checkSession () {
-  try {
-    await api.getTeam();
-  } catch (err) {
-    await usage(1, 'login', `You aren't logged in! Log in with '${process.title} login' first.`);
+const STOP_OPTIONS = [
+  ...COMMON_OPTIONS,
+  { name: 'test', type: String, defaultOption: true }
+];
 
-    process.exit(1);
-  }
-}
+const PROJECTS_OPTIONS = [
+  ...COMMON_OPTIONS,
+  { name: 'args', type: String, multiple: true, defaultOption: true }
+];
 
 async function main () {
   const options = args(MAIN_OPTIONS, { stopAtFirstUnknown: true });
   const command = options['command'];
   const argv = options._unknown || [];
+  const parse = (definitions) => args(definitions, { argv });
 
   if (options['help'] && !command) {
-    await usage(1, 'help');
+    return usage(EXIT.OK, 'help');
   } else if (options['version'] || command === 'version') {
-    await version();
+    const versionOptions = parse(COMMON_OPTIONS);
+
+    return require('./commands/version')({ out: createOutput(versionOptions) })();
   } else if (command === 'login') {
-    await login();
+    const loginOptions = parse(LOGIN_OPTIONS);
+
+    if (loginOptions.help) {
+      return usage(EXIT.OK, command);
+    }
+
+    return require('./commands/login')({ api, config, out: createOutput(loginOptions) })(loginOptions);
   } else if (command === 'logout') {
-    await logout();
-  } else if (options['command'] === 'play') {
-    await checkSession();
+    const logoutOptions = parse(COMMON_OPTIONS);
 
-    const playOptions = args(PLAY_OPTIONS, {argv});
-    const projectId = config.getProjectId();
-
-    if (!projectId) {
-      await usage(1, command, `No project configured! Choose a project with '${process.title} projects' before you play a script.`);
-    } else if (playOptions.id || playOptions.file) {
-      await script(playOptions);
-    } else {
-      await usage(1, command, 'Please specify a script.');
+    if (logoutOptions.help) {
+      return usage(EXIT.OK, command);
     }
-  } else if (command === 'start') {
-    await checkSession();
 
-    const startOptions = args(START_OPTIONS, {argv});
+    return require('./commands/logout')({ config, out: createOutput(logoutOptions) })();
+  } else if (command === 'play') {
+    const playOptions = parse(PLAY_OPTIONS);
 
-    if (startOptions.help) {
-      await usage(1, command);
-    } else if (startOptions.trigger || startOptions.script) {
-      await test(startOptions, false);
-    } else {
-      await usage(1, command);
+    if (playOptions.help) {
+      return usage(EXIT.OK, command);
+    } else if (!playOptions.id && !playOptions.file) {
+      return usage(EXIT.ERROR, command, 'Please specify a script.');
     }
-  } else if (options['command'] === 'run') {
-    await checkSession();
 
-    const runOptions = args(RUN_OPTIONS, {argv});
+    const projects = await checkSession({ api, config });
+    const projectId = resolveProject({ option: playOptions.project, config, projects });
+    const out = createOutput(playOptions);
 
-    if (runOptions.help) {
-      await usage(1, command);
-    } else if (runOptions.trigger || runOptions.script) {
-      await test(runOptions, true);
-    } else {
-      await usage(1, command);
+    return require('./commands/script')({ api, out })(playOptions, projectId);
+  } else if (command === 'start' || command === 'run') {
+    const testOptions = parse(command === 'run' ? RUN_OPTIONS : START_OPTIONS);
+
+    if (testOptions.help) {
+      return usage(EXIT.OK, command);
+    } else if (!testOptions.trigger && !testOptions.script) {
+      return usage(EXIT.ERROR, command);
     }
-  } else if (options['command'] === 'projects') {
-    const subcommand = argv[0] || 'help';
 
-    if (['list', 'use'].includes(subcommand)) {
-      await checkSession();
+    let projectId = null;
 
-      await projects[subcommand](argv.slice(1));
-    } else {
-      await usage(1, command);
+    // A trigger code is all a trigger launch needs, so it skips the session check
+    if (!testOptions.trigger) {
+      const projects = await checkSession({ api, config });
+
+      projectId = resolveProject({ option: testOptions.project, config, projects });
     }
+
+    return require('./commands/test')({ api, out: createOutput(testOptions) })(testOptions, command === 'run', projectId);
+  } else if (command === 'stop' || command === 'kill') {
+    const stopOptions = parse(STOP_OPTIONS);
+
+    if (stopOptions.help) {
+      return usage(EXIT.OK, command);
+    } else if (!stopOptions.test) {
+      return usage(EXIT.ERROR, command, 'Please specify a load test ID or test report URL.');
+    }
+
+    await checkSession({ api, config });
+
+    return require('./commands/stop')({ api, out: createOutput(stopOptions) })(stopOptions.test, { immediate: command === 'kill' });
+  } else if (command === 'projects') {
+    const projectsOptions = parse(PROJECTS_OPTIONS);
+    const [subcommand, ...rest] = projectsOptions.args || [];
+
+    if (projectsOptions.help || !['list', 'use'].includes(subcommand)) {
+      return usage(projectsOptions.help ? EXIT.OK : EXIT.ERROR, command);
+    }
+
+    const projects = await checkSession({ api, config });
+    const commands = require('./commands/projects')({ config, out: createOutput(projectsOptions) });
+
+    return subcommand === 'list' ? commands.list(projects) : commands.use(projects, rest.join(' '));
+  } else if (!command || command === 'help') {
+    return usage(EXIT.OK, 'help');
   } else {
-    await usage(0, command);
+    return usage(EXIT.ERROR, 'help', `Unknown command: ${command}`);
   }
 }
 
-main().catch(err => {
-  die('Operation failed!', err);
+main().then(code => {
+  if (Number.isInteger(code)) {
+    process.exitCode = code;
+  }
+}).catch(err => {
+  console.error(colors.red(messageFor(err)));
+
+  process.exitCode = exitCodeFor(err);
 });

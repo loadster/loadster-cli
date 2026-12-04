@@ -1,5 +1,20 @@
 const { apiBotTypes } = require('./converter');
 
+const TYPE_ERROR = 'Please specify a --type of protocol, browser, or playwright.';
+
+/**
+ * Normalizes a --type option. Returns { type } (null when not given) or { error }.
+ */
+function parseBotType (type) {
+  const requested = typeof type === 'string' ? type.trim().toLowerCase() : null;
+
+  if (requested && !apiBotTypes[requested]) {
+    return { error: TYPE_ERROR };
+  } else {
+    return { type: requested || null };
+  }
+}
+
 /**
  * Works out the bot type to send when playing a script.
  *
@@ -9,15 +24,15 @@ const { apiBotTypes } = require('./converter');
  * Returns { type } on success or { error } if --type isn't a known bot type.
  */
 function resolvePlayType ({ file, type }) {
-  const requested = typeof type === 'string' ? type.trim().toLowerCase() : null;
+  const parsed = parseBotType(type);
 
-  if (requested && !apiBotTypes[requested]) {
-    return { error: 'Please specify a --type of protocol or browser.' };
+  if (parsed.error) {
+    return parsed;
   } else if (file) {
-    return { type: requested || 'protocol' };
+    return { type: parsed.type || 'protocol' };
   } else {
-    return { type: requested || null };
+    return { type: parsed.type };
   }
 }
 
-module.exports = { resolvePlayType };
+module.exports = { resolvePlayType, parseBotType, TYPE_ERROR };

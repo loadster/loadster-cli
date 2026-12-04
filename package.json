@@ -1,6 +1,6 @@
 {
   "name": "loadster",
-  "version": "2.0.4",
+  "version": "3.0.0",
   "description": "Loadster Command Line Utility",
   "main": "./js/main.js",
   "bin": "./js/main.js",
@@ -35,8 +35,6 @@
     "command-line-usage": "^6.1.3",
     "node-localstorage": "^2.2.1",
     "ospath": "^1.2.2",
-    "prompt": "^1.3.0",
-    "pusher-js": "^8.0.2",
     "sleep-promise": "^9.1.0"
   },
   "devDependencies": {
