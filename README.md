@@ -53,10 +53,10 @@ The CLI no longer signs in with an email and password, so it works the same
 for accounts that use social sign-in or two-factor authentication. If you
 logged in with an earlier version, log in again with a personal access token.
 
-What the CLI can do depends on the token's access level. Playing scripts and
-stopping tests need Edit or Launch access, and launching a test from a local
-script file needs Launch access. Running a test with a trigger code needs no
-token at all.
+What the CLI can do depends on the token's access level. Playing a script needs
+Edit or Launch access. Starting, stopping, and killing load tests, including
+launching a test from a local script file, need Launch access. Running a test
+with a trigger code needs no token at all.
 
 `loadster logout` forgets the saved token.
 
@@ -182,7 +182,7 @@ $ loadster kill <test-id|test-report-url>
 
 Pass the test ID a `--script` launch prints, or the test report URL any launch
 prints (including one from a trigger code). Stopping or killing a test needs a
-personal access token.
+personal access token with Launch access.
 
 ## JSON Output
 

@@ -58,7 +58,7 @@ test('an unknown test is an error, not a silent success', async () => {
   const stop = createStop({ api, out: output.out });
 
   await assert.rejects(stop('nope'), err => err.exitCode === 1 && /Load test not found: nope/.test(err.message));
-  await assert.rejects(stop('https://loadster.com/dashboard/projects/p1/tests/zzz'), /No load test was found/);
+  await assert.rejects(stop('https://loadster.com/dashboard/projects/p1/tests/zzz'), /No load test was found for .* It may have already ended, or the URL may be wrong/);
   assert.deepEqual(api.calls.stop, []);
 });
 
@@ -69,4 +69,14 @@ test('a test that already ended is left alone', async () => {
   assert.equal(await createStop({ api, out: output.out })('ct2', { immediate: true }), 0);
   assert.deepEqual(api.calls.kill, []);
   assert.equal(JSON.parse(output.stdout()).alreadyEnded, true);
+});
+
+test('a token without Launch access gets a clear error', async () => {
+  const api = fakeApi({});
+  api.getCloudTest = async () => { throw apiError(403, 'Access is denied'); };
+  const output = captureOutput();
+  const stop = createStop({ api, out: output.out });
+
+  await assert.rejects(stop('ct1'), err => err.exitCode === 1 && /Launch access/.test(err.message) && /isn't allowed to stop tests/.test(err.message));
+  await assert.rejects(createStop({ api, out: output.out })('ct1', { immediate: true }), err => /isn't allowed to kill tests/.test(err.message) && /Launch access/.test(err.message));
 });

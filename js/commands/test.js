@@ -3,6 +3,7 @@ const nodeSleep = require('sleep-promise');
 
 const { createCommandsFromSource, apiBotTypes } = require('../utils/converter');
 const { CliError, EXIT } = require('../utils/control');
+const { cliTitle } = require('../utils/cli-title');
 const { parseAssertion } = require('../utils/assertions');
 const { parseBotType, TYPE_ERROR } = require('../utils/play');
 
@@ -78,7 +79,7 @@ function printLaunch (result, print, { stopHint }) {
     const ref = result.id || result.reportUrl;
 
     if (ref) {
-      print(`Stop the test early with:\n\n${process.title || 'loadster'} stop ${ref}\n`);
+      print(`Stop the test early with:\n\n${cliTitle()} stop ${ref}\n`);
     }
   }
 }

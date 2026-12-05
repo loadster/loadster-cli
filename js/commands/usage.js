@@ -1,6 +1,6 @@
-const path = require('path');
 const process = require('process');
 const cliUsage = require('command-line-usage');
+const { cliTitle } = require('../utils/cli-title');
 
 const ENVIRONMENT = {
   header: 'Environment',
@@ -132,8 +132,8 @@ function sections (title, command) {
       { header: 'Usage', content: `$ ${title} ${command} <test-id|test-report-url> [--json]` },
       {
         content: command === 'stop'
-          ? 'Stops a running load test gracefully. Pass the test ID a launch printed, or its test report URL.'
-          : 'Kills a running load test immediately. Pass the test ID a launch printed, or its test report URL.'
+          ? 'Stops a running load test gracefully. Needs a personal access token with Launch access. Pass the test ID a launch printed, or its test report URL.'
+          : 'Kills a running load test immediately. Needs a personal access token with Launch access. Pass the test ID a launch printed, or its test report URL.'
       }
     ];
   } else {
@@ -172,8 +172,7 @@ function sections (title, command) {
 
 module.exports = ({ stdout = process.stdout, stderr = process.stderr } = {}) => {
   return function (exitCode, command, hint = null) {
-    const base = path.basename(process.title || '');
-    const title = !base || /^node(\.exe)?$/i.test(base) ? 'loadster' : base;
+    const title = cliTitle();
     const stream = exitCode ? stderr : stdout;
 
     stream.write(cliUsage(sections(title, command)) + '\n\n');

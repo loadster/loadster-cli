@@ -68,9 +68,17 @@ test('a failed trigger reports its HTTP status', async () => {
 test('start prints the launch and how to stop it', async () => {
   const api = fakeApi();
   const { run, output } = runner(api);
+  const previousTitle = process.title;
 
-  assert.equal(await run({ trigger: 'abc' }, false), 0);
-  assert.match(output.stdout(), /stop ct1/);
+  process.title = 'node';
+
+  try {
+    assert.equal(await run({ trigger: 'abc' }, false), 0);
+    assert.match(output.stdout(), /loadster stop ct1/);
+    assert.doesNotMatch(output.stdout(), /\bnode stop /);
+  } finally {
+    process.title = previousTitle;
+  }
 });
 
 test('start --json prints only the launch result on stdout', async () => {

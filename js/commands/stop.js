@@ -14,7 +14,7 @@ async function resolveLoadTest (api, ref) {
     const tests = await api.findCloudTests(decodeURIComponent(match[1]), decodeURIComponent(match[2]));
 
     if (!tests || !tests.length) {
-      throw new CliError(`No load test was found for ${ref}`, EXIT.ERROR);
+      throw new CliError(`No load test was found for ${ref}. It may have already ended, or the URL may be wrong.`, EXIT.ERROR);
     }
 
     return tests[0];
@@ -32,7 +32,7 @@ async function resolveLoadTest (api, ref) {
 }
 
 function hasEnded (test) {
-  return !!(test && (test.dateFinished || test.dateCanceled || test.dateFailed));
+  return !!(test && (test.dateFinished || test.dateCanceled));
 }
 
 /**
@@ -46,25 +46,37 @@ module.exports = ({ api, out }) => {
       throw new CliError(`Please specify the load test to ${action}, by its ID or its test report URL.`, EXIT.ERROR);
     }
 
-    const test = await resolveLoadTest(api, ref);
+    try {
+      const test = await resolveLoadTest(api, ref);
 
-    if (hasEnded(test)) {
-      out.result({ id: test.id, action, alreadyEnded: true }, print => print(`Load test ${test.id} has already ended.`));
+      if (hasEnded(test)) {
+        out.result({ id: test.id, action, alreadyEnded: true }, print => print(`Load test ${test.id} has already ended.`));
+
+        return EXIT.OK;
+      }
+
+      if (immediate) {
+        await api.killTest(test.id);
+      } else {
+        await api.stopTest(test.id);
+      }
+
+      out.result({ id: test.id, action, alreadyEnded: false }, print => {
+        print(immediate ? `Killing load test ${test.id} immediately.` : `Stopping load test ${test.id}.`);
+      });
 
       return EXIT.OK;
+    } catch (err) {
+      if (err instanceof CliError) {
+        throw err;
+      }
+
+      if (err.status === 401 || err.status === 403) {
+        throw new CliError(`Your token isn't allowed to ${action} tests (HTTP ${err.status}): ${err.message}\nStopping or killing a test needs a personal access token with Launch access.`, EXIT.ERROR);
+      }
+
+      throw err;
     }
-
-    if (immediate) {
-      await api.killTest(test.id);
-    } else {
-      await api.stopTest(test.id);
-    }
-
-    out.result({ id: test.id, action, alreadyEnded: false }, print => {
-      print(immediate ? `Killing load test ${test.id} immediately.` : `Stopping load test ${test.id}.`);
-    });
-
-    return EXIT.OK;
   };
 };
 
