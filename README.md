@@ -120,6 +120,12 @@ All assertions are evaluated immediately after the test finishes. If the
 test launched successfully and all assertions passed, the process will exit
 with a `0` exit code. Otherwise, it will exit with a non-zero exit code.
 
+## Releasing
+
+Bump the `version` in `package.json`, then publish a GitHub release whose tag matches that version (`1.2.3` or `v1.2.3`). The publish workflow runs tests and publishes the package to npm.
+
+Before the first release from this workflow, add a trusted publisher on the package's npmjs.com settings: organization or user `loadster`, repository `loadster-cli`, workflow filename `publish.yml`.
+
 ## Getting Help
 
 This open source CLI is fully supported by [Loadster](https://loadster.com)
