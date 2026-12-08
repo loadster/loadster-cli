@@ -5,7 +5,12 @@ cloud-hybrid load testing platform at [loadster.com](https://loadster.com).
 
 ## Installing the Loadster CLI
 
-We publish official builds to [Releases](https://github.com/loadster/loadster-cli/releases).
+Install the CLI from [npm](https://www.npmjs.com/package/loadster). It needs Node.js 22 or later.
+
+```
+$ npm install -g loadster
+```
+
 You're also welcome to pull down the source and build your own if you prefer.
 
 ## Usage
